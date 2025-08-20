@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ThinkAim — TrackPoint Trainer</title>
+  <meta name="description" content="ThinkAim: a Lenovo‑style TrackPoint trainer with Aim & Scroll modes, daily goals, streaks, haptics, and snappy animations. 100% offline, uses browser storage." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#0c0e11;            /* deep black */
+      --panel:#13161b;         /* graphite */
+      --panel-2:#171b22;       /* darker graphite */
+      --line:#222832;          /* borders */
+      --text:#e9edf4;          /* light text */
+      --muted:#97a3b4;         /* muted text */
+      --red:#e1142d;           /* TrackPoint red */
+      --red-2:#b50e22;
+      --blue:#2c7bd9;          /* IBM blue accent */
+      --green:#23c36b;
+      --yellow:#f1c40f;
+      --shadow:0 14px 40px rgba(0,0,0,.45), 0 3px 10px rgba(0,0,0,.35);
+      --radius:18px;
+      --bezel:14px;
+      --speed:.2s;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;background:
+        radial-gradient(1200px 500px at 70% -200px, rgba(225,20,45,.12), transparent 60%),
+        linear-gradient(180deg, #0b0d10, #0c0e11 20%);
+      color:var(--text);font-family:"IBM Plex Sans", system-ui, Segoe UI, Roboto, Arial, Helvetica, sans-serif;
+      -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+    }
+    .wrap{max-width:1200px;margin-inline:auto;padding:22px}
+
+    header{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+    .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:.2px}
+    .dot{width:14px;height:14px;border-radius:50%;background:var(--red);display:inline-block;box-shadow:0 0 0 5px rgba(225,20,45,.14), 0 0 0 12px rgba(225,20,45,.06)}
+    .sub{margin-left:auto;color:var(--muted);font-size:13px}
+
+    .grid{display:grid;grid-template-columns:320px 1fr;gap:18px}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+
+    .card{background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .card .body{padding:16px}
+    h2{font-size:16px;margin:0 0 10px 0}
+
+    .btn{appearance:none;border:1px solid var(--line);background:linear-gradient(180deg,#1c2027,#14171d);color:#fff;padding:11px 13px;border-radius:14px;cursor:pointer;font-weight:700;transition:transform var(--speed),background var(--speed),box-shadow var(--speed)}
+    .btn:hover{transform:translateY(-1px)}
+    .btn.primary{background:linear-gradient(180deg,var(--red),var(--red-2));border-color:#ff3c50}
+    .btn.ghost{background:transparent;border:1px dashed var(--line)}
+
+    .goal{display:flex;align-items:center;gap:10px}
+    .ring{--size:90px;width:var(--size);height:var(--size);border-radius:50%;background:conic-gradient(var(--red) var(--p,0%), #2a2f39 0);position:relative}
+    .ring:after{content:attr(data-label);position:absolute;inset:8px;border-radius:50%;background:#0f1217;display:grid;place-items:center;font-size:12px;color:var(--muted);border:1px solid var(--line)}
+
+    .stat{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#0f1217;border:1px solid var(--line);border-radius:12px;margin-top:8px}
+    .stat .k{color:var(--muted);font-size:12px}
+    .stat .v{font-weight:700}
+
+    .calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+    .day{aspect-ratio:1;border-radius:10px;background:#10141a;border:1px solid var(--line);display:grid;place-items:center;font-size:11px;color:#7d8797}
+    .day.hit{background:linear-gradient(180deg,#132018,#10141a);border-color:#294233;color:#c3f0d0;position:relative}
+    .day.hit:after{content:"★";position:absolute;top:2px;right:4px;font-size:11px;color:var(--yellow)}
+
+    .game{position:relative;border-radius:16px;overflow:hidden;background:#0b0e13;border:1px solid var(--line);height:560px}
+    .hud{position:absolute;top:10px;left:10px;display:flex;gap:8px;z-index:10}
+    .tag{font-size:12px;padding:6px 10px;border-radius:999px;background:#0f1217;border:1px solid var(--line);color:#aeb7c6}
+    .tag.red{background:rgba(225,20,45,.09);border-color:#492029;color:#ffc0c8}
+    .tag.green{background:rgba(46,204,113,.08);border-color:#21452f;color:#c7f3db}
+
+    .target{position:absolute;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 35% 35%, #ff98a4, var(--red));box-shadow:0 10px 26px rgba(225,20,45,.35), inset 0 0 0 6px rgba(0,0,0,.25);display:grid;place-items:center;color:#fff;font-weight:800;user-select:none;animation:pop .18s ease-out}
+    @keyframes pop{from{transform:scale(.7);opacity:.6}to{transform:scale(1);opacity:1}}
+
+    .splash{position:absolute;pointer-events:none;border-radius:50%;border:2px solid rgba(225,20,45,.85);animation:boom .5s ease-out forwards}
+    @keyframes boom{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(2.7)}}
+
+    .feed {position:absolute; inset:0; display:none;}
+    .feed.active{display:block}
+    .feed .pane{position:absolute; inset:0; overflow:auto; scroll-behavior:smooth}
+    .feed .content{padding:18px; display:grid; gap:14px}
+    .cardish{background:linear-gradient(180deg,#10141a,#0d1117); border:1px solid var(--line); border-radius:14px; padding:14px; display:flex; align-items:center; gap:12px}
+    .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#0f1217;border:1px solid var(--line);border-bottom-width:2px;padding:2px 6px;border-radius:6px}
+    .dotIcon{width:20px;height:20px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(225,20,45,.14)}
+    .focusBand{position:sticky; top:50%; transform:translateY(-50%); height:80px; border:1px dashed rgba(44,123,217,.4); border-left:none; border-right:none; pointer-events:none}
+
+    .progressBar{position:absolute; right:10px; top:10px; width:240px; height:10px; border-radius:999px; background:#12161d; border:1px solid var(--line); overflow:hidden}
+    .progressBar > div{height:100%; width:0%; background:linear-gradient(90deg, var(--blue), var(--red)); transition:width .15s linear}
+
+    .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0f1217;border:1px solid var(--line);color:#e7e9ee;padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);display:none}
+    .toast.show{display:block}
+
+    .ach{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#0f1217;border:1px solid var(--line)}
+    .ach .medal{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 30% 30%, #ffdca0, #f1c40f)}
+
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo" aria-label="ThinkAim TrackPoint Trainer">
+        Think<span style="position:relative;display:inline-block">A<span class="dot" title="TrackPoint"></span>im</span>
+        <span style="opacity:.85;font-weight:600">TrackPoint Trainer</span>
+      </div>
+      <div class="sub">Lenovo‑style UI • Haptics & sounds • Offline • Browser storage</div>
+    </header>
+
+    <div class="grid">
+      <aside class="card">
+        <div class="body">
+          <h2>Daily Goal</h2>
+          <div class="goal" style="margin:10px 0 14px 0">
+            <div class="ring" id="ring" data-label="0%"></div>
+            <div>
+              <div style="font-weight:800;font-size:22px" id="minutesToday">0m</div>
+              <div style="color:var(--muted);font-size:12px">Practiced today</div>
+              <div class="row" style="margin-top:8px">
+                <label for="goalMins" style="font-size:12px;color:var(--muted)">Goal</label>
+                <select id="goalMins" class="btn" style="padding:8px 10px">
+                  <option value="5">5 min</option>
+                  <option value="10">10 min</option>
+                  <option value="15">15 min</option>
+                  <option value="20">20 min</option>
+                </select>
+                <button class="btn ghost" id="resetDay" title="Fix date or reset today's counter">Reset Today</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="stat"><div class="k">Streak</div><div class="v" id="streak">0 🔥</div></div>
+          <div class="stat"><div class="k">Best Streak</div><div class="v" id="bestStreak">0</div></div>
+          <div class="stat"><div class="k">Total Minutes</div><div class="v" id="totalMinutes">0</div></div>
+
+          <h2 style="margin-top:16px">This Week</h2>
+          <div class="calendar" id="calendar"></div>
+
+          <h2 style="margin-top:16px">Achievements</h2>
+          <div id="achievements" style="display:grid;gap:8px"></div>
+        </div>
+      </aside>
+
+      <main class="card">
+        <div class="body">
+          <h2 style="display:flex;align-items:center;gap:8px">Practice Arena
+            <span class="tag red">Tip: Hold <span class="kbd">Middle</span> + move TrackPoint to scroll</span>
+          </h2>
+          <div class="row" style="margin-bottom:12px">
+            <button id="startBtn" class="btn primary">Start Practice</button>
+            <button id="pauseBtn" class="btn">Pause</button>
+            <button id="modeBtn" class="btn">Switch to Scroll Trainer</button>
+            <button id="soundBtn" class="btn">Sound: On</button>
+            <span class="tag" id="sessionTime">00:00</span>
+            <span class="tag green" id="statsTag">Score 0 • Acc 100%</span>
+          </div>
+
+          <div class="game" id="game" role="application" aria-label="TrackPoint practice game area">
+            <div class="hud">
+              <span class="tag">Aim Trainer: click red targets quickly</span>
+              <span class="tag">Middle-click a tab to close • Middle-click a link to open in new tab</span>
+            </div>
+            <!-- dynamic content -->
+            <div class="progressBar" id="progress" style="display:none"><div></div></div>
+          </div>
+
+          <div class="row" style="margin-top:14px">
+            <div class="ach"><div class="medal">5m</div><div><strong>Daily Bolt</strong><div style="color:var(--muted);font-size:12px">Practice for your daily goal minutes</div></div></div>
+            <div class="ach"><div class="medal">7🔥</div><div><strong>Weekly Warrior</strong><div style="color:var(--muted);font-size:12px">7‑day streak</div></div></div>
+            <div class="ach"><div class="medal">30🔥</div><div><strong>ThinkPad Legend</strong><div style="color:var(--muted);font-size:12px">30‑day streak</div></div></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /***********************
+     * Storage & State
+     ***********************/
+    const storeKey = 'thinkaim-v1';
+    const load = () => JSON.parse(localStorage.getItem(storeKey) || '{}');
+    const save = (data) => localStorage.setItem(storeKey, JSON.stringify(data));
+    const todayKey = () => new Date().toLocaleDateString(undefined,{year:'numeric',month:'2-digit',day:'2-digit'});
+
+    const S = Object.assign({
+      goalMinutes: 10,
+      minutesToday: 0,
+      lastDate: todayKey(),
+      streak: 0,
+      bestStreak: 0,
+      totalMinutes: 0,
+      week: {},
+      achievements: {},
+      sound: true
+    }, load());
+
+    function rolloverIfNeeded(){
+      const t = todayKey();
+      if (S.lastDate !== t){
+        const y = new Date(); y.setDate(y.getDate()-1);
+        const yKey = y.toLocaleDateString(undefined,{year:'numeric',month:'2-digit',day:'2-digit'});
+        if (S.lastDate === yKey && S.minutesToday >= S.goalMinutes){ S.streak = (S.streak||0)+1; }
+        else { S.streak = S.minutesToday >= S.goalMinutes ? 1 : 0; }
+        S.bestStreak = Math.max(S.bestStreak||0, S.streak||0);
+        S.week[S.lastDate] = (S.week[S.lastDate]||0) + (S.minutesToday||0);
+        S.minutesToday = 0; S.lastDate = t; save(S);
+      }
+    }
+    rolloverIfNeeded();
+
+    /***********************
+     * Elements
+     ***********************/
+    const ring = document.getElementById('ring');
+    const minutesTodayEl = document.getElementById('minutesToday');
+    const goalMinsEl = document.getElementById('goalMins');
+    const resetDayBtn = document.getElementById('resetDay');
+    const streakEl = document.getElementById('streak');
+    const bestStreakEl = document.getElementById('bestStreak');
+    const totalMinutesEl = document.getElementById('totalMinutes');
+    const calendarEl = document.getElementById('calendar');
+    const achievementsEl = document.getElementById('achievements');
+    const toastEl = document.getElementById('toast');
+
+    const gameEl = document.getElementById('game');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const modeBtn = document.getElementById('modeBtn');
+    const soundBtn = document.getElementById('soundBtn');
+    const sessionTimeEl = document.getElementById('sessionTime');
+    const statsTag = document.getElementById('statsTag');
+    const progressBar = document.getElementById('progress');
+    const progressFill = progressBar.querySelector('div');
+
+    goalMinsEl.value = String(S.goalMinutes || 10);
+
+    /***********************
+     * UI helpers
+     ***********************/
+    function updateRing(){
+      const pct = Math.min(100, Math.round((S.minutesToday||0)/(S.goalMinutes||10)*100));
+      ring.style.setProperty('--p', pct + '%');
+      ring.setAttribute('data-label', pct + '%');
+      minutesTodayEl.textContent = Math.round(S.minutesToday||0) + 'm';
+      streakEl.textContent = (S.streak||0) + ' 🔥';
+      bestStreakEl.textContent = S.bestStreak||0;
+      totalMinutesEl.textContent = Math.round(S.totalMinutes||0);
+      save(S);
+    }
+    function drawWeek(){
+      calendarEl.innerHTML='';
+      for(let i=6;i>=0;i--){
+        const d = new Date(); d.setDate(d.getDate()-i);
+        const key = d.toLocaleDateString(undefined,{year:'numeric',month:'2-digit',day:'2-digit'});
+        const cell = document.createElement('div');
+        const met = (key===S.lastDate && S.minutesToday>=S.goalMinutes) || (S.week&&S.week[key]>=S.goalMinutes);
+        cell.className = 'day'+(met?' hit':'');
+        cell.title = d.toDateString();
+        cell.textContent = d.toLocaleDateString(undefined,{weekday:'narrow'});
+        calendarEl.appendChild(cell);
+      }
+    }
+    function listAchievements(){
+      achievementsEl.innerHTML='';
+      const unlock=(id,label,cond)=>{if(cond&&!S.achievements[id]){S.achievements[id]=new Date().toISOString(); toast(`Unlocked: ${label} ✨`);}};
+      unlock('daily-bolt','Daily Bolt', S.minutesToday>=S.goalMinutes);
+      unlock('streak-3','3‑Day Spark', S.streak>=3);
+      unlock('streak-7','Weekly Warrior', S.streak>=7);
+      unlock('streak-14','Two‑Week Turbo', S.streak>=14);
+      unlock('streak-30','ThinkPad Legend', S.streak>=30);
+      const items=[
+        ['daily-bolt','Daily Bolt','Hit your daily goal'],
+        ['streak-3','3‑Day Spark','3‑day streak'],
+        ['streak-7','Weekly Warrior','7‑day streak'],
+        ['streak-14','Two‑Week Turbo','14‑day streak'],
+        ['streak-30','ThinkPad Legend','30‑day streak'],
+      ];
+      items.forEach(([id,title,desc])=>{
+        const row=document.createElement('div');
+        row.className='ach';
+        const got=S.achievements[id];
+        row.innerHTML=`<div class="medal">${got?'★':'·'}</div><div><strong>${title}</strong><div style="color:var(--muted);font-size:12px">${desc}${got?` • ${new Date(got).toLocaleDateString()}`:''}</div></div>`;
+        achievementsEl.appendChild(row);
+      });
+      save(S);
+    }
+    function toast(msg){
+      toastEl.textContent=msg; toastEl.classList.add('show');
+      setTimeout(()=>toastEl.classList.remove('show'),1500);
+    }
+
+    /***********************
+     * Sound & Haptics
+     ***********************/
+    let audioCtx;
+    function clickSound(freq=220){
+      if(!S.sound) return;
+      try{ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+      const t=audioCtx.currentTime;
+      const o=audioCtx.createOscillator(); o.type='square'; o.frequency.value=freq;
+      const g=audioCtx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.3,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.08);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t+0.09);
+    }
+    function haptic(ms=18){ if(navigator.vibrate) navigator.vibrate(ms); }
+
+    soundBtn.textContent = S.sound? 'Sound: On' : 'Sound: Off';
+    soundBtn.addEventListener('click', ()=>{ S.sound=!S.sound; save(S); soundBtn.textContent=S.sound?'Sound: On':'Sound: Off'; if(S.sound){clickSound(660); haptic(8);} });
+
+    /***********************
+     * Practice engine (shared)
+     ***********************/
+    let running=false, sessionSec=0, ticker, spawner; let score=0, hits=0, clicks=0; let mode='aim';
+    function formatTime(s){ const m=Math.floor(s/60), r=s%60; return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`; }
+    function setRunning(v){
+      if(running===v) return; running=v;
+      if(v){
+        startBtn.disabled=true; pauseBtn.disabled=false;
+        ticker=setInterval(()=>{
+          sessionSec++; sessionTimeEl.textContent=formatTime(sessionSec);
+          if(sessionSec%5===0){ S.minutesToday += 5/60; S.totalMinutes += 5/60; updateRing(); listAchievements(); drawWeek(); if(Math.abs(S.minutesToday - S.goalMinutes)<0.1){ toast('Daily goal complete! ⭐'); clickSound(880); haptic(25);} }
+          if(mode==='scroll'){ // progress decay to encourage active scrolling
+            progress(delta=-1);
+          }
+        },1000);
+        if(mode==='aim'){ spawner=setInterval(spawnTarget, 900); }
+        if(mode==='scroll'){ ensureFeed(); spawner=setInterval(spawnScrollTarget, 1800); }
+      } else {
+        startBtn.disabled=false; pauseBtn.disabled=true;
+        clearInterval(ticker); clearInterval(spawner);
+      }
+    }
+    function resetSession(){ sessionSec=0; score=0; hits=0; clicks=0; sessionTimeEl.textContent='00:00'; stats(); }
+    startBtn.addEventListener('click', ()=>{ resetSession(); setRunning(true); toast('Practice started. Keep fingers on the home row.'); clickSound(520); haptic(12); });
+    pauseBtn.addEventListener('click', ()=> setRunning(false));
+
+    function stats(){ const acc = clicks? Math.max(0, Math.round(hits/clicks*100)) : 100; statsTag.textContent=`Score ${score} • Acc ${acc}%`; }
+
+    gameEl.addEventListener('mousedown', (e)=>{ if(!running) return; clicks++; stats(); });
+
+    /***********************
+     * AIM TRAINER
+     ***********************/
+    function aimLayout(){
+      gameEl.innerHTML='';
+      const hud=document.createElement('div'); hud.className='hud';
+      hud.innerHTML='<span class="tag">Aim Trainer: click red targets quickly</span><span class="tag">Middle-click a tab to close • Middle-click a link to open in new tab</span>';
+      gameEl.appendChild(hud); gameEl.appendChild(progressBar); progressBar.style.display='none';
+    }
+    function spawnTarget(){
+      if(!running || mode!=='aim') return;
+      const t=document.createElement('div'); t.className='target';
+      const gw=gameEl.clientWidth, gh=gameEl.clientHeight; const x=Math.random()*(gw-60)+8, y=Math.random()*(gh-60)+8;
+      t.style.left=x+'px'; t.style.top=y+'px'; t.textContent='+'+(10);
+      const born=performance.now();
+      const die=()=>{ if(t.parentNode) t.parentNode.removeChild(t); };
+      t.addEventListener('mousedown', (e)=>{ if(e.button!==0) return; e.stopPropagation(); const age=performance.now()-born; hits++; score += (age<350?15:10); stats(); splash(x+23,y+23); clickSound(420); haptic(14); die(); });
+      gameEl.appendChild(t); setTimeout(()=>{ if(t.parentNode){ die(); } }, 1600);
+    }
+    function splash(x,y){ const s=document.createElement('div'); s.className='splash'; s.style.left=(x-2)+'px'; s.style.top=(y-2)+'px'; s.style.width='4px'; s.style.height='4px'; gameEl.appendChild(s); setTimeout(()=>s.remove(),520); }
+
+    /***********************
+     * SCROLL TRAINER — feed with focus band & dynamic tasks
+     ***********************/
+    let feedRoot, feedPane, focusBand, currentScrollTarget=null; let progressValue=0;
+    function ensureFeed(){
+      if(feedRoot){ feedPane.scrollTop=0; return; }
+      feedRoot=document.createElement('div'); feedRoot.className='feed active';
+      const pane=document.createElement('div'); pane.className='pane'; feedPane=pane;
+      const content=document.createElement('div'); content.className='content';
+      const items=Array.from({length:40},(_,i)=>{
+        const row=document.createElement('div'); row.className='cardish';
+        const icon=document.createElement('div'); icon.className='dotIcon';
+        const text=document.createElement('div'); text.innerHTML=`<div style="font-weight:700">ThinkPad Tip ${i+1}</div><div style="color:var(--muted);font-size:12px">Hold <span class="kbd">Middle</span> and nudge TrackPoint to scroll. Keep hands on home row.</div>`;
+        row.appendChild(icon); row.appendChild(text);
+        content.appendChild(row);
+        return row;
+      });
+      pane.appendChild(content);
+      const band=document.createElement('div'); band.className='focusBand'; focusBand=band; pane.appendChild(band);
+      gameEl.appendChild(feedRoot); feedRoot.appendChild(pane);
+      gameEl.appendChild(progressBar); progressBar.style.display='block';
+
+      // Scroll handling — translate wheel/TrackPoint-scroll into progress and task checking
+      pane.addEventListener('wheel', (e)=>{ if(!running||mode!=='scroll') return; /* TrackPoint scroll generates wheel */ progress(e.deltaY<0?+2:-2); }, {passive:true});
+      pane.addEventListener('scroll', ()=>{ if(!running||mode!=='scroll') return; checkFocusHit(); });
+    }
+
+    function progress(delta=0){ // 0..100 fills as user actively scrolls
+      progressValue=Math.max(0, Math.min(100, progressValue+delta));
+      progressFill.style.width=progressValue+'%';
+      if(progressValue>=100){ score+=20; progressValue=0; clickSound(720); haptic(18); stats(); toast('Smooth scroll bonus +20'); }
+    }
+
+    function spawnScrollTarget(){
+      if(!running||mode!=='scroll') return;
+      // choose a random item and set it as the scroll target; user must scroll it into the focus band
+      const cards=[...feedPane.querySelectorAll('.cardish')]; if(cards.length===0) return;
+      const pick=cards[Math.floor(Math.random()*cards.length)];
+      currentScrollTarget=pick;
+      // Decorate pick
+      cards.forEach(c=>c.style.outline='none');
+      pick.style.outline='2px solid rgba(225,20,45,.8)'; pick.style.outlineOffset='2px';
+      // gently hint by auto-scrolling near but not inside focus band
+      const rect=pick.getBoundingClientRect(); const paneRect=feedPane.getBoundingClientRect();
+      const targetTop = pick.offsetTop - feedPane.clientHeight/2 + 40; // near center but requires user nudge
+      feedPane.scrollTo({top:targetTop, behavior:'smooth'});
+      toast('Scroll the highlighted card into the blue focus band');
+    }
+
+    function isInFocus(el){
+      const r=el.getBoundingClientRect(); const p=feedPane.getBoundingClientRect();
+      const bandTop=p.top + p.height/2 - 40; const bandBottom=p.top + p.height/2 + 40;
+      const mid = (r.top + r.bottom)/2; return mid>=bandTop && mid<=bandBottom;
+    }
+
+    function checkFocusHit(){
+      if(!currentScrollTarget) return;
+      if(isInFocus(currentScrollTarget)){
+        // success
+        score+=15; hits++; stats(); clickSound(520); haptic(20);
+        currentScrollTarget.style.outline='2px solid rgba(35,195,107,.9)';
+        toast('Nice! Focus lock +15');
+        currentScrollTarget=null; // wait for next spawn
+        progress(+12); // bonus progress for correct alignment
+      }
+    }
+
+    function scrollLayout(){
+      gameEl.innerHTML='';
+      const hud=document.createElement('div'); hud.className='hud';
+      hud.innerHTML='<span class="tag">Scroll Trainer: bring the red‑outlined card into the blue focus band</span><span class="tag">Tip: Hold <span class="kbd">Middle</span> + nudge TrackPoint</span>';
+      gameEl.appendChild(hud); gameEl.appendChild(progressBar); progressBar.style.display='block';
+      ensureFeed();
+    }
+
+    // Switch modes
+    function setMode(m){
+      if(mode===m) return; mode=m; setRunning(false); resetSession(); progressValue=0; progressFill.style.width='0%';
+      if(m==='aim'){ modeBtn.textContent='Switch to Scroll Trainer'; aimLayout(); }
+      if(m==='scroll'){ modeBtn.textContent='Switch to Aim Trainer'; scrollLayout(); }
+    }
+    modeBtn.addEventListener('click', ()=> setMode(mode==='aim'?'scroll':'aim'));
+
+    // Initial layout
+    aimLayout(); updateRing(); drawWeek(); listAchievements(); stats();
+
+    // Controls
+    goalMinsEl.addEventListener('change', e=>{ S.goalMinutes=parseInt(e.target.value,10)||10; updateRing(); drawWeek(); listAchievements(); });
+    resetDayBtn.addEventListener('click', ()=>{ S.minutesToday=0; updateRing(); drawWeek(); listAchievements(); toast('Today reset'); });
+  </script>
+</body>
+</html>
